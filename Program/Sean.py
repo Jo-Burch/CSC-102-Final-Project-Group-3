@@ -1,4 +1,4 @@
-"""Sean's CSC102 bomb and wire rules, following integration contract v3.
+"""Sean's CSC102 bomb rules: contract v3 plus the accepted DTB-005H hint.
 
 This module handles game state only. A separate coordinator supplies puzzle
 completions, actual quadrant entries, and observed physical disconnects.
@@ -30,12 +30,14 @@ class BombController:
     """Own five wires and apply one serialized event at a time.
 
     Supply an object with shuffle(list) and choice(sequence) to make local
-    checks predictable. Normal games use Python's standard random generator.
-    Read public state with get_status(), not by changing internal fields.
+    checks predictable. A separate hint_rng needs choice(sequence), so hint
+    draws do not change the allocation source's established call sequence.
+    Read get_status() and get_final_choice(), not internal fields.
     """
 
-    def __init__(self, rng=None):
+    def __init__(self, rng=None, hint_rng=None):
         self._rng = Random() if rng is None else rng
+        self._hint_rng = Random() if hint_rng is None else hint_rng
         self._round_id = 1
         self._prepare_round()
 
@@ -49,6 +51,7 @@ class BombController:
         self._entered_quadrants = []
         self._wires = {}
         self._progression = []
+        self._hint_color = None
         self._allocated = False
         self.generate_safe_wires()
 
@@ -172,6 +175,12 @@ class BombController:
                 if not self._wires[color]._cut:
                     self._wires[color]._unlocked = True
                     unlocked.append(color)
+            # Three equally likely slots favor the safe wire; one misleads.
+            # Draw only here, after every entry gate, and keep the color.
+            correct_hint = self._hint_rng.choice((True, True, True, False))
+            for color in unlocked:
+                if self._wires[color]._is_safe == correct_hint:
+                    self._hint_color = color
             self._phase = "final_choice"
         else:
             self._phase = "awaiting_puzzle"
@@ -269,4 +278,17 @@ class BombController:
             "quadrant": self._quadrant,
             "pending_quadrant": self._pending_quadrant,
             "wires": wires,
+        }
+
+    def get_final_choice(self):
+        """Show the actual pair and fallible hint only during active Q4.
+
+        A hint is advice, not a second win rule. Cutting still uses each
+        wire's original safe role. New containers protect this public view.
+        """
+        if self._outcome != "active" or self._phase != "final_choice":
+            return None
+        return {
+            "colors": [color for color in COLORS if not self._wires[color]._cut],
+            "hint_color": self._hint_color,
         }
