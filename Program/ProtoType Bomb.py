@@ -1,0 +1,3 @@
+#---# ProtoType Bomb #---#
+class(_):
+    
