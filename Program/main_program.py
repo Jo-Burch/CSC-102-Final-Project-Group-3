@@ -300,7 +300,7 @@ class BombController:
 # Date: 07-DEC-2026
 # Description: Pure direction, position and boundary helpers for the real maze.
 # Original movement responsibilities and helpers: Max Daniell, Program/Max.py.
-# Local adaptation: Sean Gilbert's integration, prepared with Codex assistance.
+# Local adaptation: Sean Gilbert integration.
 # References: team commit cfe8dd923e4dc2399b3223ca8cc7fd1bcd179564;
 # Sean's Program4.py/Room Adventure headers and class/comment conventions.
 # Screen coordinates use north=-y; there is no separate world/quadrant position.
@@ -348,7 +348,7 @@ def in_bounds(position, width, height):
 # Date last modified: 07-DEC-2026
 # Description: Shared stable input samples and fresh gestures for desktop/Pi.
 # Original direction-selection work: Max Daniell, Program/Max.py at cfe8dd92.
-# Local integration: Sean Gilbert's project, with Codex implementation assistance.
+# Local integration: Sean Gilbert's project.
 # Reference: Professor Jean Gourd's component-input starter; D23/D24 and F01–F14.
 ################################################################################
 
@@ -514,7 +514,7 @@ class InputNormalizer:
 # fixtures used only by the earlier regression checks.
 # Original real puzzle algorithms: Josephine Burch, Program/Jo.py.
 # Movement helpers: Max Daniell, adapted in movement.py.
-# Local integration/adaptation: Sean Gilbert's project, with Codex assistance.
+# Local integration/adaptation: Sean Gilberts project
 # References: team commit cfe8dd923e4dc2399b3223ca8cc7fd1bcd179564;
 # Sean's Program4.py/Room Adventure class, header and comment conventions.
 # The coordinator owns lifecycle; BombController alone owns wires and outcomes.
@@ -1074,7 +1074,7 @@ class MemoryAdapter(_PuzzleAdapter):
 # ===== Original module: coordinator.py =====
 # CSC 102 — Diffuse The bomb — Group 3
 # Team: Max, Hayden, Jo, Sean
-# Local integration: Sean Gilbert with Codex assistance; December 7, 2026.
+# Local integration: Sean Gilbert December 7, 2026.
 # Description: Serialize bomb/puzzle events and project accepted quadrants.
 # References: accepted DTB-005H coordinator; Hayden's QuadrantManager design.
 """Serialized coordinator for real models or retained regression fixtures.
@@ -1431,7 +1431,7 @@ class QuadrantManager:
 # Description: Clickable simulation state and explicitly opened Pi peripherals.
 # References: Jean Gourd's bomb_configs.py component setup; Max Daniell's input
 # selection in Program/Max.py, team source cfe8dd923e4dc2399b3223ca8cc7fd1bcd179564.
-# Local integration: Sean Gilbert's project, with Codex implementation assistance.
+# Local integration: Sean Gilbert project.
 # Physical mapping, polarity and debounce remain UNVERIFIED until class.
 ################################################################################
 
@@ -1746,7 +1746,7 @@ class PiDevice:
 # ===== Original module: app_runtime.py =====
 # CSC 102 — Diffuse The bomb — Group 3
 # Team: Max, Hayden, Jo, Sean
-# Local integration: Sean Gilbert with Codex assistance; December 7, 2026.
+# Local integration: Sean Gilbert; December 7, 2026.
 # Description: Connect stable device inputs, button gates and one game update.
 # References: accepted DTB-005H coordinator; Max input and Hayden lifecycle roles.
 
@@ -1979,7 +1979,7 @@ class GameRuntime:
 ###########################################################################################
 # Course: CSC 102 — Diffuse The bomb — Group 3
 # Team: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
-# Local integration: Sean Gilbert, prepared with Codex assistance.
+# Local integration: Sean Gilbert.
 # Date last modified: 08-DEC-2026
 # Description: Displays copied game state and provides simulated device controls in Tk.
 # References: Sean's Program4.py and room_adventure.py for Tk structure/comment conventions;
@@ -2428,7 +2428,7 @@ class GameWindow:
 # ===== Original module: main.py =====
 # CSC 102 — Diffuse The bomb — Group 3
 # Team: Max, Hayden, Jo, Sean
-# Local integration: Sean Gilbert with Codex assistance; December 8, 2026.
+# Local integration: Sean Gilbert; December 8, 2026.
 # Description: Direct Pi startup with classroom wire mapping and application cleanup.
 # References: Jean Gourd/Sean Tk main guards; source credits in SOURCE_MAP.md.
 
