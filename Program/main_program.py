@@ -4,12 +4,6 @@
 # Description: Readable standalone distribution; desktop default, optional Pi.
 
 # ===== Original module: bomb_logic.py =====
-"""Sean's CSC102 bomb rules: contract v3 plus the accepted DTB-005H hint.
-
-This module handles game state only. A separate coordinator supplies puzzle
-completions, actual quadrant entries, and observed physical disconnects.
-It contains no hardware access, display code, timers, or background threads.
-"""
 
 from random import Random
 
@@ -2431,35 +2425,40 @@ class GameWindow:
 # ===== Original module: main.py =====
 # CSC 102 — Diffuse The bomb — Group 3
 # Team: Max, Hayden, Jo, Sean
-# Local integration: Sean Gilbert with Codex assistance; December 7, 2026.
-# Description: Explicit desktop/Pi startup and ownership of application cleanup.
+# Local integration: Sean Gilbert with Codex assistance; December 8, 2026.
+# Description: Direct Pi startup with classroom wire mapping and application cleanup.
 # References: Jean Gourd/Sean Tk main guards; source credits in SOURCE_MAP.md.
 
 import argparse
-import json
 import sys
 from time import monotonic
 
 
 
+# Facing the device with its text upright: black, white, gray, purple, blue.
+# Sean approved this assumed left-to-right mapping for the classroom test.
+# Change the numbers here if the actual device test shows a different order.
+PI_CONFIG = {
+    "wire_pins": {"black": 14, "white": 15, "gray": 18, "purple": 23, "blue": 24},
+    "wire_connected_high": True,
+    "switch_active_high": True,
+    "button_active_high": True,
+    "rgb_active_low": True,
+}
+# Polarity defaults match the professor's pull-down inputs and active-low RGB.
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Diffuse The bomb — desktop simulation or explicit Pi mode")
-    parser.add_argument("--hardware-config", metavar="FILE", help="Explicit verified-by-you pin/polarity configuration; selects Pi mode")
-    parser.add_argument("--calibrate", action="store_true", help="Nonarming diagnostic view; requires hardware config")
+    parser = argparse.ArgumentParser(description="Diffuse The bomb — runs on the Pi by default")
+    parser.add_argument("--desktop", action="store_true", help="Use simulated controls instead of Pi hardware")
+    parser.add_argument("--calibrate", action="store_true", help="Show input readings without starting a game")
     args = parser.parse_args(argv)
-    if args.calibrate and not args.hardware_config:
-        parser.error("--calibrate requires --hardware-config FILE; no wire mapping is guessed")
     device = None
     root = None
     runtime = None
     try:
-        if args.hardware_config:
-            with open(args.hardware_config, encoding="utf-8") as source:
-                config = json.load(source)
-            device = PiDevice(config)
-        else:
-            device = DesktopDevice()
-        runtime = GameRuntime(mode="pi" if args.hardware_config else "desktop",
+        device = DesktopDevice() if args.desktop else PiDevice(PI_CONFIG)
+        runtime = GameRuntime(mode="desktop" if args.desktop else "pi",
                               calibration=args.calibrate)
         # Importing modules never initializes a display or opens GPIO.
         import tkinter as tk
@@ -2468,7 +2467,7 @@ def main(argv=None):
         root.mainloop()
         return 0
     except Exception as error:
-        print("Unable to start/run Diffuse The bomb ({}). Check Tk, configuration and device connections.".format(
+        print("Unable to start/run Diffuse The bomb ({}). Check Tk, hardware libraries, device connections and the PI_CONFIG values in this file.".format(
             type(error).__name__), file=sys.stderr)
         return 1
     finally:
@@ -2488,3 +2487,5 @@ def main(argv=None):
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
