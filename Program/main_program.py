@@ -1,9 +1,19 @@
-# CSC 102 — Diffuse The bomb — Group 3
+# CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
 # Team: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
-# Date last edited: December 8, 2026.
-# Description: Readable standalone distribution; desktop default, optional Pi.
+# Integration: Sean Gilbert; December 8, 2026.
+# Description: Readable standalone distribution; Pi default with built-in wire mapping; optional desktop simulation.
+# References: contributor and professor credits appear in the module headers below.
+# Generated transparently by build_single_file.py; no embedded code or exec.
+
 
 # ===== Original module: bomb_logic.py =====
+# Name: Sean Gilbert
+# Course: CSC 102 — Group 3
+# Project: Defuse the Bomb (Party Game Edition)
+# Date last modified: 08-DEC-2026
+# Description: Owns the five wires, progression, final hint, outcomes and reset.
+# Puzzle completions, quadrant entries and disconnects arrive from the coordinator.
+# Hardware, displays and countdown timing stay outside this module.
 
 from random import Random
 
@@ -13,11 +23,10 @@ COLORS = ("black", "white", "gray", "purple", "blue")
 
 
 class Wire:
-    """Store one wire's identity and state; BombController changes its fields.
-
-    The underscore marks internal fields. In particular, the safe role must
-    never be included in the status shown to a player.
-    """
+    # Store one wire's identity and state; BombController changes its fields.
+    #
+    # The underscore marks internal fields. In particular, the safe role must
+    # never be included in the status shown to a player.
 
     def __init__(self, color, is_safe):
         self._color = color
@@ -27,13 +36,12 @@ class Wire:
 
 
 class BombController:
-    """Own five wires and apply one serialized event at a time.
-
-    Supply an object with shuffle(list) and choice(sequence) to make local
-    checks predictable. A separate hint_rng needs choice(sequence), so hint
-    draws do not change the allocation source's established call sequence.
-    Read get_status() and get_final_choice(), not internal fields.
-    """
+    # Keep five wires and handle one input at a time.
+    # Tests can supply random generators to repeat the same game.
+    # The wire generator needs shuffle(list) and choice(sequence);
+    # the separate hint generator only needs choice(sequence).
+    # Keep hint draws separate so they never change later wire choices.
+    # Read get_status() and get_final_choice() instead of internal fields.
 
     def __init__(self, rng=None, hint_rng=None):
         self._rng = Random() if rng is None else rng
@@ -42,7 +50,7 @@ class BombController:
         self._prepare_round()
 
     def _prepare_round(self):
-        """Clear a round before allocating; only construction/reset calls this."""
+        # Clear a round before allocating; only construction/reset calls this.
         self._outcome = "unarmed"
         self._phase = "unarmed"
         self._quadrant = 1
@@ -56,11 +64,10 @@ class BombController:
         self.generate_safe_wires()
 
     def generate_safe_wires(self):
-        """Assign three progression wires and one safe final option once.
-
-        Keeping this guard prevents a caller from rerolling a game, even
-        while it is still unarmed. Reset is the way to start another round.
-        """
+        # Assign three progression wires and one safe final option once.
+        #
+        # Keeping this guard prevents a caller from rerolling a game, even
+        # while it is still unarmed. Reset is the way to start another round.
         if self._allocated:
             raise RuntimeError("Wire roles are already allocated; use reset().")
 
@@ -76,11 +83,10 @@ class BombController:
 
     def _result(self, event, reason=None, cut_colors=None,
                 unlocked_colors=None, advance_to=None):
-        """Build the same fresh result shape for every action.
-
-        Lists are copied so a caller cannot change an earlier result to
-        affect another result or the controller's internal state.
-        """
+        # Build the same fresh result shape for every action.
+        #
+        # Lists are copied so a caller cannot change an earlier result to
+        # affect another result or the controller's internal state.
         return {
             "event": event,
             "reason": reason,
@@ -93,12 +99,11 @@ class BombController:
         }
 
     def _event_error(self, round_id, arming=False):
-        """Apply round and state gates before examining an event's payload.
-
-        A round number belongs to the event when it is created. Checking it
-        first stops delayed events from an old game changing a new one.
-        Exact int checks reject booleans, since Python treats bool as int.
-        """
+        # Check the game number and current state before reading input values.
+        #
+        # A round number belongs to the event when it is created. Checking it
+        # first stops delayed events from an old game changing a new one.
+        # Exact int checks reject booleans, since Python treats bool as int.
         if type(round_id) is not int or round_id < 1:
             return self._result("invalid", "invalid_input")
         if round_id != self._round_id:
@@ -113,7 +118,7 @@ class BombController:
         return None
 
     def arm(self, connected_by_color, round_id=None):
-        """Start Q1 only after a complete, all-connected input baseline."""
+        # Start Q1 only after a complete, all-connected input baseline.
         error = self._event_error(round_id, arming=True)
         if error is not None:
             return error
@@ -134,7 +139,7 @@ class BombController:
         return self._result("ready")
 
     def unlock_next_wire(self, quadrant_id, round_id=None):
-        """Accept a Q1–Q3 solve and unlock its one progression wire."""
+        # Accept a Q1–Q3 solve and unlock its one progression wire.
         error = self._event_error(round_id)
         if error is not None:
             return error
@@ -152,7 +157,7 @@ class BombController:
         return self._result("unlocked", unlocked_colors=[color])
 
     def enter_quadrant(self, quadrant_id, round_id=None):
-        """Confirm actual entry after a cut has granted movement permission."""
+        # Confirm actual entry after a cut has granted movement permission.
         error = self._event_error(round_id)
         if error is not None:
             return error
@@ -170,7 +175,7 @@ class BombController:
         unlocked = []
         if quadrant_id == 4:
             # The final choice IS puzzle four: both options unlock together.
-            # Canonical order must not reveal which of the pair is safe.
+            # Display colors in the usual order so their order does not reveal safety.
             for color in COLORS:
                 if not self._wires[color]._cut:
                     self._wires[color]._unlocked = True
@@ -187,16 +192,15 @@ class BombController:
         return self._result("entered", unlocked_colors=unlocked)
 
     def cut_wire(self, color, round_id=None):
-        """Report one physical disconnect using the same rules as a batch."""
+        # Report one physical disconnect using the same rules as a batch.
         return self.cut_wires([color], round_id)
 
     def cut_wires(self, colors, round_id=None):
-        """Process all new disconnects from ONE accepted input sample.
-
-        Validate the entire batch before changing any wire. Repeated IDs and
-        already-recorded cuts cannot create additional actions. Two new cuts
-        lose together, so processing a safe one first cannot produce a win.
-        """
+        # Process all new disconnects from ONE accepted input sample.
+        #
+        # Validate the entire batch before changing any wire. Repeated IDs and
+        # already-recorded cuts cannot create additional actions. Two new cuts
+        # lose together, so processing a safe one first cannot produce a win.
         error = self._event_error(round_id)
         if error is not None:
             return error
@@ -241,7 +245,7 @@ class BombController:
                             advance_to=self._pending_quadrant)
 
     def _finish(self, outcome):
-        """Latch a terminal outcome, cancel permission, and lock all wires."""
+        # Keep the win/loss result fixed, cancel entry permission and lock all wires.
         self._outcome = outcome
         self._phase = "finished"
         self._pending_quadrant = None
@@ -249,7 +253,7 @@ class BombController:
             wire._unlocked = False
 
     def fail(self, reason, round_id=None):
-        """Accept an external timeout/strike limit without owning its counter."""
+        # Accept an external timeout/strike limit without owning its counter.
         error = self._event_error(round_id)
         if error is not None:
             return error
@@ -259,13 +263,13 @@ class BombController:
         return self._result("lost", reason)
 
     def reset(self):
-        """Start a new unarmed round; hardware reconnection happens outside."""
+        # Start a new unarmed round; hardware reconnection happens outside.
         self._round_id += 1
         self._prepare_round()
         return self._result("reset")
 
     def get_status(self):
-        """Return fresh nested public records without exposing the final answer."""
+        # Return fresh nested public records without exposing the final answer.
         wires = []
         for color in COLORS:
             wire = self._wires[color]
@@ -281,11 +285,10 @@ class BombController:
         }
 
     def get_final_choice(self):
-        """Show the actual pair and fallible hint only during active Q4.
-
-        A hint is advice, not a second win rule. Cutting still uses each
-        wire's original safe role. New containers protect this public view.
-        """
+        # Show the actual pair and fallible hint only during active Q4.
+        #
+        # A hint is advice, not a second win rule. Cutting still uses each
+        # wire's original safe role. New containers protect this public view.
         if self._outcome != "active" or self._phase != "final_choice":
             return None
         return {
@@ -296,19 +299,18 @@ class BombController:
 
 # ===== Original module: movement.py =====
 ################################################################################
-# Project: Diffuse The bomb — CSC 102, Group 3
-# Date: 07-DEC-2026
+# Project: Defuse the Bomb (Party Game Edition) — CSC 102, Group 3
+# Date last modified: 08-DEC-2026
 # Description: Pure direction, position and boundary helpers for the real maze.
-# Original movement responsibilities and helpers: Max Daniell, Program/Max.py.
-# Local adaptation: Sean Gilbert integration.
-# References: team commit cfe8dd923e4dc2399b3223ca8cc7fd1bcd179564;
-# Sean's Program4.py/Room Adventure headers and class/comment conventions.
+# Original movement: Max Daniell, Program/Max.py.
+# Integration: Sean Gilbert.
+# Style references: Program4.py, Room Adventure and professor examples.
 # Screen coordinates use north=-y; there is no separate world/quadrant position.
 ################################################################################
 
 
 class Position:
-    """Keep the maze's one current location together."""
+    # Keep the maze's one current location together.
 
     def __init__(self, x=0, y=0):
         self.x = x
@@ -316,7 +318,7 @@ class Position:
 
 
 def direction_to_delta(direction):
-    """Translate a normalized cardinal direction into screen-coordinate steps."""
+    # Translate a normalized cardinal direction into screen-coordinate steps.
     if direction == "W":
         return -1, 0
     if direction == "N":
@@ -329,7 +331,7 @@ def direction_to_delta(direction):
 
 
 def calculate_new_position(position, direction, distance):
-    """Calculate an endpoint without changing the current position."""
+    # Calculate an endpoint without changing the current position.
     if type(distance) is not int or distance < 1:
         raise ValueError("Distance must be a positive integer.")
     dx, dy = direction_to_delta(direction)
@@ -337,19 +339,19 @@ def calculate_new_position(position, direction, distance):
 
 
 def in_bounds(position, width, height):
-    """A grid's valid indexes start at zero and stop before its size."""
+    # A grid's valid indexes start at zero and stop before its size.
     return 0 <= position.x < width and 0 <= position.y < height
 
 
 # ===== Original module: controls.py =====
 ################################################################################
-# Course: CSC 102 — Diffuse The bomb — Group 3
-# Team: Max, Hayden, Jo, Sean
-# Date last modified: 07-DEC-2026
+# Course: CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
+# Contributors: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
+# Date last modified: 08-DEC-2026
 # Description: Shared stable input samples and fresh gestures for desktop/Pi.
-# Original direction-selection work: Max Daniell, Program/Max.py at cfe8dd92.
-# Local integration: Sean Gilbert's project.
-# Reference: Professor Jean Gourd's component-input starter; D23/D24 and F01–F14.
+# Original direction-selection work: Max Daniell, Program/Max.py.
+# Integration: Sean Gilbert.
+# Reference: Professor Jean Gourd's component-input starter.
 ################################################################################
 
 from math import isfinite
@@ -371,7 +373,7 @@ def _control_finite_number(value):
 
 
 def validate_raw_sample(raw):
-    """Validate the complete read before any channel changes its history."""
+    # Check the whole sample before updating any saved readings.
     if not isinstance(raw, dict) or set(raw) != {"connections", "switches", "keys", "button"}:
         raise ValueError("Device sample needs connections, switches, keys and button.")
     wires = raw["connections"]
@@ -391,12 +393,10 @@ def validate_raw_sample(raw):
 
 
 class InputNormalizer:
-    """Use the same debounce/gesture rules for both device backends.
-
-    Debounce is provisional until the classroom hardware check. Wires settle
-    as a complete vector so one accepted sample remains one disconnect batch.
-    Buttons, switches and keypad settle separately; no blocking sleep is used.
-    """
+    # Use the same input rules on the desktop and Pi.
+    # Wait for all five wires together so simultaneous cuts stay in one batch.
+    # Settle the button, switches and keypad separately without pausing the loop.
+    # Check the debounce interval on the actual classroom hardware.
 
     def __init__(self, debounce_seconds=0.03):
         if not _control_finite_number(debounce_seconds) or debounce_seconds < 0:
@@ -405,7 +405,7 @@ class InputNormalizer:
         self.reset()
 
     def reset(self):
-        """Forget old edges and demand neutral/release before any fresh press."""
+        # Clear old presses and require released controls before a new press.
         self._channels = {}
         self._last_time = None
         self._key_ready = False
@@ -413,12 +413,12 @@ class InputNormalizer:
         self._button_ready = False
 
     def require_neutral(self):
-        """Discard puzzle gestures at entry/showing; preserve button handling."""
+        # Ignore held keys and directions until neutral; keep button handling.
         self._key_ready = False
         self._direction_ready = False
 
     def require_button_release(self):
-        """Consume a pre-permission hold, including a press still settling."""
+        # Ignore a button held before entry permission, even while it settles.
         self._button_ready = False
 
     def _settle(self, name, value, now):
@@ -437,7 +437,7 @@ class InputNormalizer:
         return now - self._channels[name]["since"] >= self._debounce
 
     def update(self, raw, now, round_id):
-        """Return fresh accepted levels/edges carrying the supplied event token."""
+        # Keep the supplied game number on accepted readings and new presses.
         validate_raw_sample(raw)
         if type(round_id) is not int or round_id < 1:
             raise ValueError("A captured positive integer round ID is required.")
@@ -455,8 +455,8 @@ class InputNormalizer:
         stable_keys = self._settle("keys", keys, now)
         button = self._settle("button", raw["button"], now)
 
-        # A chord must not turn into a new single press merely by releasing
-        # one member. Observe a complete neutral state before another gesture.
+        # Releasing one of several held controls must not count as a new press.
+        # Wait until all keys or switches are released before accepting another.
         if len(keys) > 1:
             self._key_ready = False
         if sum(switches) > 1:
@@ -508,18 +508,17 @@ class InputNormalizer:
 
 # ===== Original module: puzzles.py =====
 ################################################################################
-# Project: Diffuse The bomb — CSC 102, Group 3
-# Date: 07-DEC-2026
-# Description: Real maze, binary and timed memory puzzles, plus retained test
-# fixtures used only by the earlier regression checks.
+# Project: Defuse the Bomb (Party Game Edition) — CSC 102, Group 3
+# Date last modified: 08-DEC-2026
+# Description: Real maze, binary and timed memory puzzles.
+# Also includes simple text puzzles for automated checks.
 # Original real puzzle algorithms: Josephine Burch, Program/Jo.py.
 # Movement helpers: Max Daniell, adapted in movement.py.
-# Local integration/adaptation: Sean Gilberts project
-# References: team commit cfe8dd923e4dc2399b3223ca8cc7fd1bcd179564;
-# Sean's Program4.py/Room Adventure class, header and comment conventions.
+# Integration: Sean Gilbert.
+# Style references: Program4.py, Room Adventure and professor examples.
 # The coordinator owns lifecycle; BombController alone owns wires and outcomes.
 ################################################################################
-"""Import-safe game models. Drawing and hardware belong to separate modules."""
+# Import-safe game models. Drawing and hardware belong to separate modules.
 
 from random import Random
 from time import monotonic
@@ -527,7 +526,7 @@ from time import monotonic
 
 
 class TestPuzzle:
-    """A replaceable puzzle with a simple text answer and copied progress."""
+    # A replaceable puzzle with a simple text answer and copied progress.
 
     input_kind = "text"
 
@@ -539,12 +538,12 @@ class TestPuzzle:
         self.reset()
 
     def start(self):
-        """Begin only after the coordinator accepts arm or actual entry."""
+        # Begin only after the coordinator accepts arm or actual entry.
         self.reset()
         self._started = True
 
     def submit(self, answer):
-        """Return completion; repeats cannot increase a completed puzzle's count."""
+        # Return completion; repeats cannot increase a completed puzzle's count.
         if not self._started or self._completed:
             return self._completed
         self._attempts += 1
@@ -552,17 +551,17 @@ class TestPuzzle:
         return self._completed
 
     def reset(self):
-        """Remove all progress for a new round."""
+        # Remove all progress for a new round.
         self._started = False
         self._completed = False
         self._attempts = 0
 
     def tick(self):
-        """Text fixtures do not advance with time; keep their original behavior."""
+        # Text test puzzles do not change as time passes.
         return self._completed
 
     def get_status(self):
-        """Expose progress and the prompt, never an internal answer field."""
+        # Expose progress and the prompt, never an internal answer field.
         return {
             "quadrant": self._quadrant,
             "label": "TEST puzzle Q" + str(self._quadrant),
@@ -574,7 +573,7 @@ class TestPuzzle:
 
 
 def make_test_puzzles():
-    """No Q4 object: the final wire choice already is puzzle four."""
+    # No Q4 object: the final wire choice already is puzzle four.
     return {
         1: TestPuzzle(1, "What is 2 + 3?", "5"),
         2: TestPuzzle(2, "Type READY.", "ready"),
@@ -583,7 +582,7 @@ def make_test_puzzles():
 
 
 class MazePuzzle:
-    """Jo's carved maze with one location and endpoint-first movement checks."""
+    # Keep one maze position and check the destination before moving.
 
     WIDTH = HEIGHT = 21
     WALL, OPEN = 1, 0
@@ -606,7 +605,7 @@ class MazePuzzle:
         self._message = "Select one direction, enter 1-9, then press #."
 
     def _generate_maze(self):
-        """Carve between unvisited odd-numbered cells using Jo's stack walk."""
+        # Use a stack to carve between unvisited odd-numbered cells.
         grid = [[self.WALL] * self.WIDTH for _ in range(self.HEIGHT)]
         grid[1][1] = self.OPEN
         stack = [(1, 1)]
@@ -634,7 +633,7 @@ class MazePuzzle:
             self._message = "Choose one cardinal direction and a distance from 1 to 9."
             return False
 
-        # FI-C01: an outside endpoint rejects the WHOLE command before walls.
+        # Reject an outside destination before checking any walls along the path.
         endpoint = calculate_new_position(self._position, direction, distance)
         if not in_bounds(endpoint, self.WIDTH, self.HEIGHT):
             self._message = "Outside grid: move rejected; position and maze unchanged."
@@ -663,7 +662,7 @@ class MazePuzzle:
 
 
 class BinaryPuzzle:
-    """Jo's random hex-to-four-bit challenge; no puzzle-owned wire clue."""
+    # Convert a random hex value into four bits; leave wire clues to the controller.
 
     def __init__(self, rng=None):
         self._rng = Random() if rng is None else rng
@@ -676,7 +675,7 @@ class BinaryPuzzle:
         self._answer = None
         self._switches = [False] * 4
         self._message = ""
-        # Existing BinaryAdapter reads only this permitted public challenge.
+        # Share only the displayed hex challenge with BinaryAdapter.
         self.state = {"CurrentHex": None}
 
     def _new_problem(self):
@@ -716,7 +715,7 @@ class BinaryPuzzle:
 
 
 class MemoryPuzzle:
-    """Jo's three timed direction rounds, driven by an injected millisecond clock."""
+    # Run three timed direction rounds using the supplied millisecond clock.
 
     LENGTHS = (5, 4, 3)
     INTERVALS_MS = (1000, 600, 300)
@@ -771,7 +770,7 @@ class MemoryPuzzle:
                     self._flash_on = False
 
     def update(self, value=None):
-        # Completion must guard before indexing, including after feedback time.
+        # Stop completed rounds before reading another sequence index.
         if not self._started or self._completed:
             return self._completed
         now = self._clock_ms()
@@ -780,7 +779,7 @@ class MemoryPuzzle:
                 if self._advance_round:
                     self._round += 1
                 self._advance_round = False
-                # Start NOW: no first-flash dwell is spent behind the message.
+                # Start the first full flash after the feedback message ends.
                 self._begin_sequence(now)
             return False
         if self._phase == "showing":
@@ -820,16 +819,15 @@ class MemoryPuzzle:
 
 
 # ===== Original module: puzzle_adapters.py =====
-# CSC 102 — Diffuse The bomb — Group 3
-# Team: Max, Hayden, Jo, Sean
-# Local integration: Sean Gilbert with Codex assistance; December 7, 2026.
+# CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
+# Contributors: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
+# Integration: Sean Gilbert. Date last modified: 08-DEC-2026.
 # Description: Guard puzzle lifecycle/results and cache public rendering data.
-# References: accepted DTB-005H adapters; Josephine Burch's puzzle interfaces.
-"""Guarded seams for the adapted, import-safe real puzzles and old fixtures.
-
-The normal launcher supplies local models from puzzles.py. The original Jo.py
-is preserved as source evidence and is never imported by this application.
-"""
+# References: Josephine Burch, Program/Jo.py puzzle interfaces.
+# Check puzzle calls and copy their public data before displaying it.
+#
+# Use the local models from puzzles.py. Keep the original Jo.py separate
+# because it opens its own window and starts a loop when imported.
 
 from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
@@ -838,11 +836,12 @@ from io import StringIO
 
 
 class PuzzleAdapterError(Exception):
-    """An owned puzzle failed; do not convert that failure into completion."""
+    # Report a puzzle failure without treating it as a completed puzzle.
+    pass
 
 
 def parse_answer(kind, answer):
-    """Pure shape conversion: never call a puzzle during envelope validation."""
+    # Check and convert the answer without calling a puzzle or changing its state.
     if not isinstance(answer, str):
         raise ValueError("Puzzle answers must be text.")
     if kind == "text":
@@ -871,7 +870,7 @@ def parse_answer(kind, answer):
 
 
 class _PuzzleAdapter:
-    """Shared lifecycle and a deliberately small, copied public view."""
+    # Start, reset and call puzzles through the same checks.
 
     def __init__(self, puzzle):
         methods = ("start", "reset", "is_complete", self.action_method)
@@ -892,15 +891,15 @@ class _PuzzleAdapter:
         self._started = False
         self._completed = False
         self._view = None
-        # Exception text and teammate output might contain a wire clue/answer.
+        # Error text or printed output could reveal a wire clue or an answer.
         self._error = "{} adapter {} failed ({}); reset required.".format(
             self.input_kind, method, error_type)
         raise PuzzleAdapterError(self._error)
 
     def _call(self, method, *args):
         try:
-            # Original/fake callbacks can print independent clues. Keep those
-            # prints out of the display; only the controller assigns wires.
+            # Keep printed clues out of the display; only the controller
+            # chooses the wires. This also applies to older puzzle objects.
             with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
                 return getattr(self._puzzle, method)(*args)
         except Exception as error:
@@ -911,14 +910,13 @@ class _PuzzleAdapter:
             raise PuzzleAdapterError(self._error)
 
     def _refresh_prompt(self):
-        """Only BinaryAdapter reads a single explicitly public challenge field."""
+        # Leave the prompt unchanged unless BinaryAdapter supplies the hex value.
+        pass
 
     def _refresh_view(self):
-        """Cache only the adapted puzzles' public fields, inside the fault guard.
-
-        Old signature fixtures need no view. A declared broken getter is still
-        an error, matching the optional-state distinction in the UF-001 fix.
-        """
+        # Save only the allowed display fields while checking for errors.
+        # Older puzzle objects may have no view. If a view exists but fails
+        # when read, report the failure instead of treating it as missing.
         try:
             with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
                 try:
@@ -947,7 +945,7 @@ class _PuzzleAdapter:
             self._fail("public_view", type(error).__name__)
 
     def _plain_view_value(self, value):
-        """Plain copied data keeps later status reads free of object callbacks."""
+        # Allow plain values and lists so reading status cannot run object methods.
         if value is None or type(value) in (str, int, bool):
             return True
         if type(value) is list:
@@ -955,11 +953,11 @@ class _PuzzleAdapter:
         return False
 
     def get_view(self):
-        """Read the cached view; never execute a puzzle during rendering."""
+        # Read the cached view; never execute a puzzle during rendering.
         return deepcopy(self._view)
 
     def start(self):
-        """Reset position as well as generic progress before accepted entry."""
+        # Reset position as well as generic progress before accepted entry.
         self._check_error()
         self._clear()
         self._call("reset")
@@ -969,7 +967,7 @@ class _PuzzleAdapter:
         self._started = True
 
     def reset(self):
-        """Clear local flags even if the underlying reset fails; retry explicitly."""
+        # Clear local flags even if the underlying reset fails; retry explicitly.
         self._clear()
         self._call("reset")
         self._refresh_prompt()
@@ -991,7 +989,7 @@ class _PuzzleAdapter:
         return self._completed
 
     def submit(self, answer):
-        """Convert one text event; completed puzzles never receive more input."""
+        # Convert one text event; completed puzzles never receive more input.
         self._check_error()
         if not self._started or self._completed:
             return self._completed
@@ -1002,12 +1000,12 @@ class _PuzzleAdapter:
         return self._act(converted)
 
     def tick(self):
-        """Maze/binary have no time update; completion remains latched locally."""
+        # Maze/binary have no time update; completion remains latched locally.
         self._check_error()
         return self._completed
 
     def get_status(self):
-        """No callbacks or arbitrary teammate state during status/error replies."""
+        # Return saved status without calling the puzzle or exposing its other fields.
         return {"quadrant": self.quadrant, "label": self.label,
                 "prompt": self._prompt, "started": self._started,
                 "completed": self._completed, "attempts": self._attempts,
@@ -1067,22 +1065,19 @@ class MemoryAdapter(_PuzzleAdapter):
     prompt = "Submit N, S, E or W. Empty coordinator updates supply time ticks."
 
     def tick(self):
-        """Advance timed presentation before any direction in this update."""
+        # Advance timed presentation before any direction in this update.
         return self._act(None)
 
 
 # ===== Original module: coordinator.py =====
-# CSC 102 — Diffuse The bomb — Group 3
-# Team: Max, Hayden, Jo, Sean
-# Local integration: Sean Gilbert December 7, 2026.
-# Description: Serialize bomb/puzzle events and project accepted quadrants.
-# References: accepted DTB-005H coordinator; Hayden's QuadrantManager design.
-"""Serialized coordinator for real models or retained regression fixtures.
-
-Each update is one captured, round-tagged input envelope. There is no input
-queue, background timer, hardware access, or original teammate-module import.
-BombController remains the only authority for permissions and win/loss.
-"""
+# Course: CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
+# Team: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
+# Integration: Sean Gilbert
+# Date last modified: 08-DEC-2026
+# Description: Processes puzzle, wire and timer events in a fixed order.
+# References: Hayden — quadrant lifecycle; Sean Gilbert — bomb controller.
+# Each update carries the round number captured with its input sample.
+# BombController owns permissions and outcomes; this module owns sequencing.
 
 from copy import deepcopy
 from math import isfinite
@@ -1091,7 +1086,7 @@ from time import monotonic
 
 
 class GameCoordinator:
-    """Connect local puzzles, connection snapshots and time to one bomb instance."""
+    # Connect local puzzles, connection snapshots and time to one bomb instance.
 
     def __init__(self, duration=300, clock=None, rng=None, puzzles=None,
                  hint_rng=None):
@@ -1114,7 +1109,7 @@ class GameCoordinator:
         self._stopped_remaining = None
 
     def _configure_puzzles(self, puzzles):
-        """Accept the three explicit local adapter types, or default fixtures."""
+        # Use the three supported adapters, or text puzzles for tests.
         if puzzles is None:
             return make_test_puzzles()
         if (not isinstance(puzzles, dict) or set(puzzles) != {1, 2, 3}
@@ -1130,11 +1125,10 @@ class GameCoordinator:
         return dict(puzzles)
 
     def capture(self, connections=None, entry=None, puzzle=None, failure=None):
-        """Capture a NEW event now; old events must keep their original token.
-
-        Copying payloads also prevents a caller's later map edit from changing
-        what this particular input sample originally reported.
-        """
+        # Capture a NEW event now; old events must keep their original token.
+        #
+        # Copying inputs prevents a caller's later map edit from changing
+        # what this particular input sample originally reported.
         return {
             "round_id": self._bomb.get_status()["round_id"],
             "connections": deepcopy(connections),
@@ -1144,7 +1138,7 @@ class GameCoordinator:
         }
 
     def _read_clock(self):
-        """Injected clocks, like time.monotonic, must return finite numbers."""
+        # Injected clocks, like time.monotonic, must return finite numbers.
         now = self._clock()
         if type(now) not in (int, float) or not isfinite(now):
             raise ValueError("Clock must return finite monotonic numeric times.")
@@ -1160,11 +1154,9 @@ class GameCoordinator:
         return max(0.0, self._duration - (now - self._started_at))
 
     def get_status(self):
-        """Read a fresh public snapshot; time reading alone cannot declare loss.
-
-        A valid update performs timeout arbitration. This is why a terminal
-        waiting for input cannot claim to be a continuously updating display.
-        """
+        # Read a fresh public snapshot; time reading alone cannot declare loss.
+        #
+        # A valid update checks for timeout; reading the clock alone does not end play.
         bomb = self._bomb.get_status()
         active = bomb["outcome"] == "active"
         quadrant = bomb["quadrant"]
@@ -1184,7 +1176,7 @@ class GameCoordinator:
         }
 
     def _reply(self, event="updated", reason=None, bomb_events=None, messages=None):
-        """No result is cached or replayed as a new permission/conclusion."""
+        # No result is cached or replayed as a new permission/conclusion.
         return {
             "event": event,
             "reason": reason,
@@ -1194,7 +1186,7 @@ class GameCoordinator:
         }
 
     def get_puzzle_view(self):
-        """Expose only the current active puzzle's cached rendering data."""
+        # Expose only the current active puzzle's cached rendering data.
         state = self._bomb.get_status()
         if state["outcome"] != "active" or state["quadrant"] > 3:
             return None
@@ -1204,11 +1196,10 @@ class GameCoordinator:
         return puzzle.get_view()
 
     def _validate(self, event):
-        """Validate ALL payload shapes before even updating the wire baseline.
-
-        Wrong-phase but well-shaped actions are handled later in priority
-        order. That differs from malformed data, which rejects the full update.
-        """
+        # Check every input field before updating the saved wire readings.
+        #
+        # An input with valid fields can still arrive at the wrong stage.
+        # Handle that later; invalid fields reject this entire update.
         allowed = {"round_id", "connections", "entry", "puzzle", "failure", "reset"}
         if set(event) - allowed:
             return "Unknown event field; use the documented event keys."
@@ -1234,7 +1225,7 @@ class GameCoordinator:
             if type(q) is not int or not 1 <= q <= 3 or not isinstance(puzzle["answer"], str):
                 return "Puzzle input needs quadrant 1–3 and a text answer."
             try:
-                # This conversion reads no teammate state and invokes no methods.
+                # Parse the answer without reading puzzle state or invoking callbacks.
                 parse_answer(self._puzzles[q].input_kind, puzzle["answer"])
             except ValueError as error:
                 return str(error)
@@ -1244,7 +1235,7 @@ class GameCoordinator:
         return None
 
     def _record(self, result, results, now):
-        """Use the bomb's outcome and freeze the timer when it ends play."""
+        # Use the bomb's outcome and freeze the timer when it ends play.
         results.append(result)
         terminal = result["outcome"] in ("won", "lost")
         if terminal:
@@ -1252,7 +1243,7 @@ class GameCoordinator:
         return terminal
 
     def _reset(self):
-        """Reset the same bomb, all fixtures and the baseline, then STOP."""
+        # Reset the bomb, every puzzle and the connection baseline, then stop this update.
         result = self._bomb.reset()
         errors = []
         for puzzle in self._puzzles.values():
@@ -1270,11 +1261,10 @@ class GameCoordinator:
             "New unarmed round. Supply a fresh all-connected snapshot to begin."])
 
     def update(self, event):
-        """Apply reset, loss, complete wire batch, entry, then puzzle input.
-
-        The reset command is trusted and deliberately wins over other contents.
-        Every other update must pass envelope validation before any mutation.
-        """
+        # Apply reset, loss, complete wire batch, entry, then puzzle input.
+        #
+        # The reset command is trusted and deliberately wins over other contents.
+        # Check every other update before changing the game state.
         if not isinstance(event, dict):
             return self._reply("adapter_fault", "invalid_input",
                                messages=["An event must be a dictionary."])
@@ -1403,11 +1393,10 @@ class GameCoordinator:
 
 
 class QuadrantManager:
-    """Hayden's quadrant responsibility, projected from accepted game state.
-
-    The coordinator owns lifecycle. This facade cannot start a second puzzle,
-    accept an entry the bomb rejected, replace a token, or declare another win.
-    """
+    # Show quadrant progress from accepted game state.
+    #
+    # The coordinator starts and resets puzzles. This view cannot start another
+    # puzzle, accept a rejected entry, replace a game number or declare a win.
 
     def requested_entry(self, bomb_status):
         if (bomb_status["outcome"] == "active"
@@ -1425,14 +1414,14 @@ class QuadrantManager:
 
 # ===== Original module: devices.py =====
 ################################################################################
-# Course: CSC 102 — Diffuse The bomb — Group 3
-# Team: Max, Hayden, Jo, Sean
-# Date last modified: 07-DEC-2026
-# Description: Clickable simulation state and explicitly opened Pi peripherals.
+# Course: CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
+# Contributors: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
+# Date last modified: 08-DEC-2026
+# Description: Read controls and update outputs in desktop and Pi modes.
 # References: Jean Gourd's bomb_configs.py component setup; Max Daniell's input
-# selection in Program/Max.py, team source cfe8dd923e4dc2399b3223ca8cc7fd1bcd179564.
-# Local integration: Sean Gilbert project.
-# Physical mapping, polarity and debounce remain UNVERIFIED until class.
+# selection in Program/Max.py.
+# Integration: Sean Gilbert.
+# Check the physical wire mapping, polarity and debounce on the classroom Pi.
 ################################################################################
 
 from copy import deepcopy
@@ -1456,7 +1445,8 @@ PI_RESERVED_PINS = set(PI_KEYPAD_ROWS + PI_KEYPAD_COLS + PI_TOGGLE_PINS + PI_RGB
 
 
 class DeviceError(Exception):
-    """Device unavailable: stop gameplay input and close/relaunch safely."""
+    # Report device failures so the game stops and asks for a clean restart.
+    pass
 
 
 def _device_validate_outputs(values):
@@ -1473,7 +1463,7 @@ def _device_validate_outputs(values):
 
 
 class DesktopDevice:
-    """UI setters model held raw controls; InputNormalizer decides fresh edges."""
+    # Store held controls from the window; InputNormalizer detects new presses.
 
     def __init__(self):
         self._connections = {color: True for color in COLORS}
@@ -1533,7 +1523,7 @@ class DesktopDevice:
         return dict(self._outputs)
 
     def close(self):
-        """Idempotent: clear held controls and visibly turn simulated outputs off."""
+        # Clear held keys/button and turn outputs off. Repeated closes are safe.
         self._closed = True
         self._keys = []
         self._button = False
@@ -1541,7 +1531,7 @@ class DesktopDevice:
 
 
 def validate_pi_config(config):
-    """Require an explicit wire mapping/polarity before allocating any GPIO."""
+    # Check the pin mapping and polarity before opening any GPIO pins.
     required = {"wire_pins", "wire_connected_high", "switch_active_high",
                 "button_active_high", "rgb_active_low"}
     if not isinstance(config, dict) or set(config) != required:
@@ -1559,7 +1549,7 @@ def validate_pi_config(config):
 
 
 class _PiHardware:
-    """Import the actual Pi libraries only after explicit Pi startup."""
+    # Load Pi libraries only when opening a Pi device.
 
     def __init__(self):
         import board
@@ -1587,11 +1577,9 @@ class _PiHardware:
 
 
 class PiDevice:
-    """One owned set of peripherals; setup/read/write failure closes all of it.
-
-    hardware may be a test factory implementing the four make_* methods and
-    mode/pull constants above. This tests resource ownership, not real wiring.
-    """
+    # Close all opened devices if setup, a read or an output update fails.
+    # A test factory can supply the four make_* methods and mode/pull constants.
+    # This checks cleanup calls without claiming the real wiring works.
 
     def __init__(self, config, hardware=None):
         self._config = validate_pi_config(config)
@@ -1615,7 +1603,7 @@ class PiDevice:
                 pin = self._own(self._hardware.make_pin(number))
                 self._rgb.append(pin)
                 pin.direction = self._hardware.OUTPUT
-                pin.value = self._config["rgb_active_low"]  # True means off for source wiring.
+                pin.value = self._config["rgb_active_low"]  # True is off with active-low RGB.
             rows = [self._own(self._hardware.make_pin(number)) for number in PI_KEYPAD_ROWS]
             columns = [self._own(self._hardware.make_pin(number)) for number in PI_KEYPAD_COLS]
             self._keypad = self._own(self._hardware.make_keypad(rows, columns, PI_KEYPAD_LABELS))
@@ -1627,7 +1615,7 @@ class PiDevice:
             self._fail("Pi setup failed; check dependencies/configuration and reconnect before relaunch.")
 
     def _own(self, resource):
-        # Register immediately so a later setup failure cannot leak earlier pins.
+        # Track each opened device so later setup failures still close it.
         self._resources.append(resource)
         return resource
 
@@ -1682,7 +1670,7 @@ class PiDevice:
             self._fail("Pi input read failed; gameplay stopped. Close, check connections and relaunch.")
 
     def read_diagnostics(self):
-        """Show raw configured pin levels for calibration; this cannot arm a game."""
+        # Return raw pin levels for checking the mapping without starting a game.
         self._check_open()
         try:
             wires, switches, button = self._read_levels()
@@ -1706,7 +1694,7 @@ class PiDevice:
             self._fail("Pi output failed; gameplay stopped. Close, check the display/LED and relaunch.")
 
     def _cleanup(self):
-        """Attempt every shutdown action even if one device is already failing."""
+        # Try every cleanup step, even if one device fails.
         if self._closed:
             return []
         self._closed = True
@@ -1744,11 +1732,12 @@ class PiDevice:
 
 
 # ===== Original module: app_runtime.py =====
-# CSC 102 — Diffuse The bomb — Group 3
-# Team: Max, Hayden, Jo, Sean
-# Local integration: Sean Gilbert; December 7, 2026.
+# CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
+# Contributors: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
+# Date last modified: 08-DEC-2026
+# Integration: Sean Gilbert.
 # Description: Connect stable device inputs, button gates and one game update.
-# References: accepted DTB-005H coordinator; Max input and Hayden lifecycle roles.
+# References: Sean Gilbert — coordinator; Max Daniell — inputs; Hayden — lifecycle.
 
 from copy import deepcopy
 from math import isfinite
@@ -1757,7 +1746,7 @@ from time import monotonic
 
 
 class GameRuntime:
-    """One live session; desktop and Pi samples follow exactly this same path."""
+    # Use one update path for both desktop and Pi inputs.
 
     def __init__(self, clock=monotonic, rng=None, hint_rng=None, puzzle_rng=None,
                  normalizer=None, mode="desktop", calibration=False):
@@ -1788,11 +1777,11 @@ class GameRuntime:
                           "keys": [], "button": False}
 
     def capture_round_id(self):
-        """Capture before reading a device; never retag an old sample."""
+        # Save the game number before reading a device; never relabel old input.
         return self._game.get_status()["bomb"]["round_id"]
 
     def fail_device(self, error):
-        """An unavailable session cannot continue or masquerade as a win."""
+        # Stop accepting inputs after a device fault instead of continuing play.
         self._fault = "Device/input fault ({}). Check connections/configuration; close and relaunch.".format(
             type(error).__name__)
         self._message = self._fault
@@ -1814,7 +1803,7 @@ class GameRuntime:
         return reply["status"]["bomb"]
 
     def _puzzle_input(self, frame, state, view):
-        """Build at most one current-puzzle action; no showing-phase queue."""
+        # Build one action for the current puzzle; do not queue memory inputs.
         q = state["quadrant"]
         key = frame["key_pressed"]
         if q == 1:
@@ -1845,14 +1834,14 @@ class GameRuntime:
             self._message = "Let all four switches settle, release #, then submit again."
         elif q == 3:
             if not view or not view["accepting"]:
-                # Consume show/message gestures rather than saving them until recall.
+                # Ignore presses during flashes or feedback; require neutral again.
                 self._normalizer.require_neutral()
             elif frame["direction"] is not None:
                 return {"quadrant": 3, "answer": frame["direction"]}
         return None
 
     def step(self, now, raw, captured_round_id):
-        """Apply one whole valid sample; the coordinator keeps loss/cut priority."""
+        # Validate a complete sample; the coordinator checks timeout before cuts.
         if self._closed or self._fault:
             return self.get_status()
         token = self.capture_round_id()
@@ -1874,7 +1863,7 @@ class GameRuntime:
 
         before = self._game.get_status()["bomb"]
         if before["outcome"] in ("won", "lost"):
-            # Even a not-yet-debounced release cancels a hold at its boundary.
+            # Cancel the reset hold on any release, even before it settles.
             if not raw["button"] or not frame["button_down"]:
                 if not raw["button"] and not frame["button_down"]:
                     self._terminal_released = True
@@ -1918,8 +1907,8 @@ class GameRuntime:
         after = self._accept_reply(self._game.update(event))
         if (before["phase"] != "awaiting_entry" and after["phase"] == "awaiting_entry"
                 and raw["button"]):
-            # A press begun before permission stays consumed even if its
-            # debounce edge would otherwise arrive in the following update.
+            # Ignore a press begun before permission, even if its debounce
+            # interval would finish during the next update.
             self._normalizer.require_button_release()
         if after["quadrant"] != before["quadrant"]:
             self._keypad = ""
@@ -1970,22 +1959,19 @@ class GameRuntime:
                 "rgb": rgb, "hold_remaining": hold, "fault": self._fault}
 
     def close(self):
-        """The window owns device cleanup; the session stops accepting updates."""
+        # Stop updates here; the window closes its devices separately.
         self._closed = True
         self._hold_started = None
 
 
 # ===== Original module: gui.py =====
-###########################################################################################
-# Course: CSC 102 — Diffuse The bomb — Group 3
+# Course: CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
 # Team: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
-# Local integration: Sean Gilbert.
+# Integration: Sean Gilbert
 # Date last modified: 08-DEC-2026
-# Description: Displays copied game state and provides simulated device controls in Tk.
-# References: Sean's Program4.py and room_adventure.py for Tk structure/comment conventions;
-# professor-supplied bomb_info GUI for timer/component presentation. Puzzle algorithms and
-# original module responsibilities are credited separately in SOURCE_MAP.md.
-###########################################################################################
+# Description: Displays public game state and simulated controls in one Tk loop.
+# References: Program4.py and room_adventure.py — Tk structure and comments;
+# Dr. Jean Gourd — supplied bomb GUI and component presentation.
 
 import sys
 try:
@@ -1996,6 +1982,7 @@ from math import ceil
 from time import monotonic
 
 
+GUI_GAME_TITLE = "Defuse the Bomb (Party Game Edition)"
 GUI_WIRE_COLORS = ("black", "white", "gray", "purple", "blue")
 GUI_WIRE_PALETTE = {"black": "#252a34", "white": "#f8fafc", "gray": "#9299a6",
                     "purple": "#a16be0", "blue": "#448cec"}
@@ -2005,7 +1992,7 @@ GUI_RGB_COLORS = {"off": "#343b48", "red": "#e65c63", "green": "#53c68c",
 
 
 class GameWindow:
-    """Render public snapshots; the runtime, not the widgets, decides the game."""
+    # Render public snapshots; the runtime, not the widgets, decides the game.
 
     POLL_MS = 20
 
@@ -2039,7 +2026,7 @@ class GameWindow:
             self._show_fault(error)
 
     def _build_widgets(self):
-        self.root.title("Diffuse The bomb — Group 3")
+        self.root.title(GUI_GAME_TITLE)
         # Start within a small Pi display instead of opening beyond its edges.
         width = min(960, self.root.winfo_screenwidth())
         height = min(600, self.root.winfo_screenheight())
@@ -2052,7 +2039,7 @@ class GameWindow:
         header = tk.Frame(self.root, bg="#101722")
         header.grid(row=0, column=0, sticky="ew", padx=12, pady=(8, 4))
         header.columnconfigure(0, weight=1)
-        self.title = tk.Label(header, text="Diffuse The bomb", font=("TkDefaultFont", 17, "bold"),
+        self.title = tk.Label(header, text=GUI_GAME_TITLE, font=("TkDefaultFont", 17, "bold"),
                               bg="#101722", fg="#f3f6fc", anchor="w")
         self.title.grid(row=0, column=0, sticky="w")
         self.timer = tk.Label(header, text="05:00", font=("TkFixedFont", 24, "bold"),
@@ -2229,7 +2216,7 @@ class GameWindow:
             self._release_momentary()
 
     def render(self, status):
-        """Read only the documented public snapshot; no puzzle callbacks here."""
+        # Read only the documented public snapshot; no puzzle callbacks here.
         self._last_status = status
         game, controls = status["game"], status["controls"]
         bomb = game["bomb"]
@@ -2300,12 +2287,17 @@ class GameWindow:
                            if session == "fault" else "Release the RGB button, then hold it for 2 seconds.\nReconnect all wires before the next start.")
             self._text(center, height * .73, instruction, 12, width=width - 36)
             return
-        if session in ("ready", "reconnect", "calibration"):
-            self._text(center, 40, "CALIBRATION — NOT ARMED" if session == "calibration"
-                       else "ONE DEFUSER. A TEAM OF EXPERTS.", 17, width=width - 30)
-            instructions = ("Observe the configured input readings.\nWire mapping, polarity and timing remain UNVERIFIED.\nNo puzzle or countdown starts in calibration."
-                            if session == "calibration" else
-                            "The Defuser sees and operates the bomb.\nExperts use PLAYER_MANUAL.md without seeing this screen.\nCommunicate to solve the maze, binary and memory challenges.\n\nConnect all five wires, release the controls, then press the blue RGB button.")
+        if session in ("ready", "reconnect"):
+            self._text(center, height * .22, GUI_GAME_TITLE, 17, width=width - 30)
+            self._text(center, height * .48,
+                       "for proper wire configuration and gameplay reference Bomb Defusal Manual",
+                       12, width=width - 38)
+            self._text(center, height * .74, "Press Blue Button to Start",
+                       16, width=width - 30)
+            return
+        if session == "calibration":
+            self._text(center, 40, "CALIBRATION — NOT ARMED", 17, width=width - 30)
+            instructions = "Observe the configured input readings.\nWire mapping, polarity and timing remain UNVERIFIED.\nNo puzzle or countdown starts in calibration."
             self._text(center, height * .52, instructions, 12, width=width - 38)
             note = ("Desktop controls simulate inputs; they do not test physical wiring."
                     if status["mode"] == "desktop" else
@@ -2401,7 +2393,7 @@ class GameWindow:
             pass
 
     def close(self):
-        """Stop callbacks and attempt every cleanup even if one resource fails."""
+        # Stop callbacks and attempt every cleanup even if one resource fails.
         if self._closed:
             return
         self._release_momentary()
@@ -2426,11 +2418,12 @@ class GameWindow:
 
 
 # ===== Original module: main.py =====
-# CSC 102 — Diffuse The bomb — Group 3
-# Team: Max, Hayden, Jo, Sean
-# Local integration: Sean Gilbert; December 8, 2026.
-# Description: Direct Pi startup with classroom wire mapping and application cleanup.
-# References: Jean Gourd/Sean Tk main guards; source credits in SOURCE_MAP.md.
+# Course: CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
+# Team: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
+# Integration: Sean Gilbert
+# Date last modified: 08-DEC-2026
+# Description: Starts Pi play with built-in mapping, or optional desktop simulation.
+# References: Dr. Jean Gourd — hardware setup; course Tk main guards.
 
 import argparse
 import sys
@@ -2439,7 +2432,7 @@ from time import monotonic
 
 
 # Facing the device with its text upright: black, white, gray, purple, blue.
-# Sean approved this assumed left-to-right mapping for the classroom test.
+# This left-to-right mapping still needs a physical device check.
 # Change the numbers here if the actual device test shows a different order.
 PI_CONFIG = {
     "wire_pins": {"black": 14, "white": 15, "gray": 18, "purple": 23, "blue": 24},
@@ -2452,7 +2445,7 @@ PI_CONFIG = {
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Diffuse The bomb — runs on the Pi by default")
+    parser = argparse.ArgumentParser(description="Defuse the Bomb (Party Game Edition) — runs on the Pi by default")
     parser.add_argument("--desktop", action="store_true", help="Use simulated controls instead of Pi hardware")
     parser.add_argument("--calibrate", action="store_true", help="Show input readings without starting a game")
     args = parser.parse_args(argv)
@@ -2470,7 +2463,7 @@ def main(argv=None):
         root.mainloop()
         return 0
     except Exception as error:
-        print("Unable to start/run Diffuse The bomb ({}). Check Tk, hardware libraries, device connections and the PI_CONFIG values in this file.".format(
+        print("Unable to start/run Defuse the Bomb (Party Game Edition) ({}). Check Tk, hardware libraries, device connections and the PI_CONFIG values in this file.".format(
             type(error).__name__), file=sys.stderr)
         return 1
     finally:
