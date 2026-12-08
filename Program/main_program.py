@@ -1,6 +1,6 @@
 # CSC 102 — Diffuse The bomb — Group 3
 # Team: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
-# Date last edited: December 7, 2026.
+# Date last edited: December 8, 2026.
 # Description: Readable standalone distribution; desktop default, optional Pi.
 
 # ===== Original module: bomb_logic.py =====
