@@ -1980,7 +1980,7 @@ class GameRuntime:
 # Course: CSC 102 — Diffuse The bomb — Group 3
 # Team: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
 # Local integration: Sean Gilbert, prepared with Codex assistance.
-# Date last modified: 07-DEC-2026
+# Date last modified: 08-DEC-2026
 # Description: Displays copied game state and provides simulated device controls in Tk.
 # References: Sean's Program4.py and room_adventure.py for Tk structure/comment conventions;
 # professor-supplied bomb_info GUI for timer/component presentation. Puzzle algorithms and
@@ -2040,7 +2040,10 @@ class GameWindow:
 
     def _build_widgets(self):
         self.root.title("Diffuse The bomb — Group 3")
-        self.root.geometry("960x600")
+        # Start within a small Pi display instead of opening beyond its edges.
+        width = min(960, self.root.winfo_screenwidth())
+        height = min(600, self.root.winfo_screenheight())
+        self.root.geometry("{}x{}".format(width, height))
         self.root.minsize(800, 480)
         self.root.configure(bg="#101722")
         self.root.columnconfigure(0, weight=1)
