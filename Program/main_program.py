@@ -1,13 +1,13 @@
 # CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
 # Team: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
-# Integration: Sean Gilbert; December 8, 2026.
+# Integration: Sean Gilbert; December 9, 2026.
+# Maze pacing: Sean Gilbert, 09-DEC-2026. I added the two countdown checkpoints.
 # Description: Readable standalone distribution; Pi default with built-in wire mapping; optional desktop simulation.
 # References: contributor and professor credits appear in the module headers below.
 # Generated transparently by build_single_file.py; no embedded code or exec.
 
 
 # ===== Original module: bomb_logic.py =====
-# Name: Sean Gilbert
 # Course: CSC 102 — Group 3
 # Project: Defuse the Bomb (Party Game Edition)
 # Date last modified: 08-DEC-2026
@@ -509,12 +509,13 @@ class InputNormalizer:
 # ===== Original module: puzzles.py =====
 ################################################################################
 # Project: Defuse the Bomb (Party Game Edition) — CSC 102, Group 3
-# Date last modified: 08-DEC-2026
+# Date last modified: 09-DEC-2026
 # Description: Real maze, binary and timed memory puzzles.
 # Also includes simple text puzzles for automated checks.
 # Original real puzzle algorithms: Josephine Burch, Program/Jo.py.
 # Movement helpers: Max Daniell, adapted in movement.py.
 # Integration: Sean Gilbert.
+# Sean Gilbert, 09-DEC-2026: I added two route checkpoints to slow the maze countdown.
 # Style references: Program4.py, Room Adventure and professor examples.
 # The coordinator owns lifecycle; BombController alone owns wires and outcomes.
 ################################################################################
@@ -596,6 +597,8 @@ class MazePuzzle:
         self._completed = False
         self._grid = []
         self._position = Position(1, 1)
+        self._checkpoints = {}
+        self.pacing_stage = 0
         self._message = ""
 
     def start(self):
@@ -623,7 +626,23 @@ class MazePuzzle:
             grid[(y + ny) // 2][(x + nx) // 2] = self.OPEN
             grid[ny][nx] = self.OPEN
             stack.append((nx, ny))
+            if (nx, ny) == (self.WIDTH - 2, self.HEIGHT - 2):
+                self._mark_checkpoints(stack)
         return grid
+
+    def _mark_checkpoints(self, cells):
+        # At the exit, the carving stack is the route from the start.
+        # Include the open tile between each pair of cells so every step counts.
+        route = [cells[0]]
+        for x, y in cells[1:]:
+            last_x, last_y = route[-1]
+            route.append(((last_x + x) // 2, (last_y + y) // 2))
+            route.append((x, y))
+        steps = len(route) - 1
+        # Round each third up to the first tile that reaches it.
+        first = (steps + 2) // 3
+        second = (2 * steps + 2) // 3
+        self._checkpoints = {route[first]: 1, route[second]: 2}
 
     def update(self, direction=None, distance=1):
         if not self._started or self._completed:
@@ -640,13 +659,16 @@ class MazePuzzle:
             return False
         dx, dy = direction_to_delta(direction)
         x, y = self._position.x, self._position.y
+        stage_after_move = self.pacing_stage
         for _ in range(distance):
             x, y = x + dx, y + dy
             if self._grid[y][x] == self.WALL:
-                self._grid = self._generate_maze()
-                self._position = Position(1, 1)
+                self.start()
                 self._message = "Wall hit: maze regenerated; returned to start."
                 return False
+            stage_after_move = max(stage_after_move, self._checkpoints.get((x, y), 0))
+        # Only a successful move earns the checkpoints it crossed.
+        self.pacing_stage = stage_after_move
         self._position = endpoint
         self._completed = (x, y) == (self.WIDTH - 2, self.HEIGHT - 2)
         self._message = "Maze complete." if self._completed else "Move accepted."
@@ -821,7 +843,7 @@ class MemoryPuzzle:
 # ===== Original module: puzzle_adapters.py =====
 # CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
 # Contributors: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
-# Integration: Sean Gilbert. Date last modified: 08-DEC-2026.
+# Integration: Sean Gilbert. Date last modified: 09-DEC-2026.
 # Description: Guard puzzle lifecycle/results and cache public rendering data.
 # References: Josephine Burch, Program/Jo.py puzzle interfaces.
 # Check puzzle calls and copy their public data before displaying it.
@@ -833,6 +855,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
 from inspect import getattr_static
 from io import StringIO
+
 
 
 class PuzzleAdapterError(Exception):
@@ -1028,6 +1051,12 @@ class MazeAdapter(_PuzzleAdapter):
                               else "update")
         super().__init__(puzzle)
 
+    def get_pacing_stage(self):
+        # Earlier maze modules play at normal speed.
+        if isinstance(self._puzzle, MazePuzzle):
+            return self._puzzle.pacing_stage
+        return 0
+
 
 class BinaryAdapter(_PuzzleAdapter):
     quadrant = 2
@@ -1073,7 +1102,8 @@ class MemoryAdapter(_PuzzleAdapter):
 # Course: CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
 # Team: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
 # Integration: Sean Gilbert
-# Date last modified: 08-DEC-2026
+# Date last modified: 09-DEC-2026
+# Maze timer: Sean Gilbert, 09-DEC-2026.
 # Description: Processes puzzle, wire and timer events in a fixed order.
 # References: Hayden — quadrant lifecycle; Sean Gilbert — bomb controller.
 # Each update carries the round number captured with its input sample.
@@ -1083,6 +1113,10 @@ from copy import deepcopy
 from math import isfinite
 from time import monotonic
 
+
+
+# Game seconds used per real second before and after the two maze checkpoints.
+MAZE_TIMER_RATES = (1.0, 0.90, 0.85)
 
 
 class GameCoordinator:
@@ -1105,8 +1139,7 @@ class GameCoordinator:
         self._puzzles = self._configure_puzzles(puzzles)
         self._bomb = BombController(rng, hint_rng)
         self._connections = None
-        self._started_at = None
-        self._stopped_remaining = None
+        self._reset_timer()
 
     def _configure_puzzles(self, puzzles):
         # Use the three supported adapters, or text puzzles for tests.
@@ -1144,14 +1177,37 @@ class GameCoordinator:
             raise ValueError("Clock must return finite monotonic numeric times.")
         return now
 
+    def _reset_timer(self):
+        self._rate_started_at = None
+        self._seconds_at_rate_start = self._duration
+        self._timer_rate = MAZE_TIMER_RATES[0]
+        self._stopped_remaining = None
+
     def _remaining(self, now=None):
-        if self._started_at is None:
+        if self._rate_started_at is None:
             return self._duration
         if self._stopped_remaining is not None:
             return self._stopped_remaining
         if now is None:
             now = self._read_clock()
-        return max(0.0, self._duration - (now - self._started_at))
+        # At the deadline, floating-point rounding must not leave one second lit.
+        deadline = self._rate_started_at + self._seconds_at_rate_start / self._timer_rate
+        if now >= deadline:
+            return 0.0
+        elapsed = now - self._rate_started_at
+        seconds_left = self._seconds_at_rate_start - elapsed * self._timer_rate
+        if seconds_left > 0:
+            return seconds_left
+        # Just before the deadline, subtraction can round to zero.
+        # Use the small interval still left on the clock for that last reading.
+        return (deadline - now) * self._timer_rate
+
+    def _set_timer_rate(self, rate, now):
+        if rate != self._timer_rate:
+            # Save the time left at the old speed. Only future seconds use the new one.
+            self._seconds_at_rate_start = self._remaining(now)
+            self._rate_started_at = now
+            self._timer_rate = rate
 
     def get_status(self):
         # Read a fresh public snapshot; time reading alone cannot declare loss.
@@ -1167,8 +1223,8 @@ class GameCoordinator:
                             else dict(self._connections)),
             "timer": {
                 "duration": self._duration,
-                "started": self._started_at is not None,
-                "running": active and self._started_at is not None,
+                "started": self._rate_started_at is not None,
+                "running": active and self._rate_started_at is not None,
                 "remaining": self._remaining(),
             },
             "active_puzzle": quadrant if active and quadrant <= 3 else None,
@@ -1253,8 +1309,7 @@ class GameCoordinator:
                 # Attempt every reset even if one owned object needs repair.
                 errors.append(str(error))
         self._connections = None
-        self._started_at = None
-        self._stopped_remaining = None
+        self._reset_timer()
         if errors:
             return self._reply("adapter_fault", "puzzle_failure", [result], errors)
         return self._reply("reset", bomb_events=[result], messages=[
@@ -1306,7 +1361,7 @@ class GameCoordinator:
                 self._connections = dict(snapshot)
                 self._record(result, results, now)
                 if result["event"] == "ready":
-                    self._started_at = now
+                    self._rate_started_at = now
                     try:
                         self._puzzles[1].start()
                     except PuzzleAdapterError as error:
@@ -1384,6 +1439,9 @@ class GameCoordinator:
                     solved = self._puzzles[q].submit(puzzle_input["answer"])
                 except PuzzleAdapterError as error:
                     return self._reply("adapter_fault", "puzzle_failure", results, [str(error)])
+                if q == 1 and isinstance(self._puzzles[1], MazeAdapter):
+                    stage = 0 if solved else self._puzzles[1].get_pacing_stage()
+                    self._set_timer_rate(MAZE_TIMER_RATES[stage], now)
                 if solved:
                     self._record(self._bomb.unlock_next_wire(q, token), results, now)
                     messages.append("Puzzle solved; its progression wire is unlocked.")
