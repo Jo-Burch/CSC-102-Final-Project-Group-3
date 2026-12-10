@@ -4,7 +4,8 @@
 # Maze pacing: Sean Gilbert, 09-DEC-2026. I added the two countdown checkpoints.
 # Description: Readable standalone distribution; Pi default with built-in wire mapping; optional desktop simulation.
 # References: contributor and professor credits appear in the module headers below.
-# Generated transparently by build_single_file.py; no embedded code or exec.
+# Based on the combined group program, with countdown audio added.
+# The tone is generated in memory. Pygame and an audio output are needed to hear it.
 
 
 # ===== Original module: bomb_logic.py =====
@@ -2026,7 +2027,7 @@ class GameRuntime:
 # Course: CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
 # Team: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
 # Integration: Sean Gilbert
-# Date last modified: 08-DEC-2026
+# Date last modified: 10-DEC-2026
 # Description: Displays public game state and simulated controls in one Tk loop.
 # References: Program4.py and room_adventure.py — Tk structure and comments;
 # Dr. Jean Gourd — supplied bomb GUI and component presentation.
@@ -2053,6 +2054,7 @@ class GameWindow:
     # Render public snapshots; the runtime, not the widgets, decides the game.
 
     POLL_MS = 20
+    beeper = None  # Calibration uses the same window without opening the mixer.
 
     def __init__(self, root, runtime, device, clock=monotonic):
         if tk is None:
@@ -2077,7 +2079,8 @@ class GameWindow:
         self.root.bind_all("<ButtonRelease-1>", self._release_pointer, add="+")
         self.root.bind("<FocusOut>", self._check_focus_later, add="+")
         self.root.bind("<Leave>", self._pointer_left, add="+")
-        self.beeper = CountdownBeeper()
+        if not runtime.calibration:
+            self.beeper = CountdownBeeper()
         try:
             self.render(self.runtime.get_status())
             self._schedule()
@@ -2194,17 +2197,15 @@ class GameWindow:
             token = self.runtime.capture_round_id()
             raw = self.device.read()
             status = self.runtime.step(self.clock(), raw, token)
-            timer_info = status["game"]["timer"]
-            bomb_info = status["game"]["bomb"]
-            if bomb_info["outcome"] != "active" or not timer_info["running"]:
-                self.beeper.reset()
-            else:
-                self.beeper.update(timer_info["remaining"], active_and_running=True)
+            timer = status["game"]["timer"]
             self.device.write_outputs({"rgb": status["rgb"],
-                                       "remaining": status["game"]["timer"]["remaining"],
+                                       "remaining": timer["remaining"],
                                        "outcome": ("fault" if status["session"] == "fault"
                                                    else status["game"]["bomb"]["outcome"])})
             self.render(status)
+            if self.beeper is not None:
+                playing = timer["running"] and status["session"] in ("active", "advance")
+                self.beeper.update(timer["remaining"], playing)
             if status["session"] == "fault":
                 self._faulted = True
                 try:
@@ -2434,6 +2435,8 @@ class GameWindow:
 
     def _show_fault(self, error):
         self._faulted = True
+        if self.beeper is not None:
+            self.beeper.close()
         self._can_control = False
         if self._after_id is not None:
             self.root.after_cancel(self._after_id)
@@ -2463,7 +2466,8 @@ class GameWindow:
             return
         self._release_momentary()
         self._closed = True
-        self.beeper.close()
+        if self.beeper is not None:
+            self.beeper.close()
         for callback in (self._after_id, self._focus_id):
             if callback is not None:
                 try:
@@ -2487,109 +2491,105 @@ class GameWindow:
 # Course: CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
 # Team: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
 # Integration: Sean Gilbert
-# Date last modified: 08-DEC-2026
-# Description: Self-contained 24-style countdown beep generator and mixer controller.
-# References: diveintopython3.net
+# Date last modified: 10-DEC-2026
+# Description: Make a short countdown tone and play it when the displayed second changes.
+# References: diveintopython3.net and the Pygame mixer documentation.
 import io
 import math
 import struct
 import wave
 
-try:
-    import pygame
-except ImportError:
-    pygame = None
-
-
-def _build_24_beep_wav_bytes(
-    freq_hz=1080,
-    duration_s=0.075,
-    volume=0.45,
-    sample_rate=44100,
-):
-    """Synthesize a crisp, urgent 24-style single countdown beep in memory."""
+def _build_beep_wav(freq_hz=1080, duration_s=0.075, volume=0.45, sample_rate=44100):
+    # Fade both ends of the tone so the speaker does not click.
     num_samples = int(sample_rate * duration_s)
     attack_samples = max(1, int(0.002 * sample_rate))
     release_samples = max(1, int(0.014 * sample_rate))
 
     frames = bytearray()
-    for i in range(num_samples):
-        t = i / sample_rate
-        if i < attack_samples:
-            env = i / attack_samples
-        elif i > num_samples - release_samples:
-            env = (num_samples - i) / release_samples
+    for index in range(num_samples):
+        seconds = index / sample_rate
+        if index < attack_samples:
+            envelope = index / attack_samples
+        elif index > num_samples - release_samples:
+            envelope = (num_samples - index) / release_samples
         else:
-            env = 1.0
+            envelope = 1.0
 
-        wave_val = 0.78 * math.sin(2 * math.pi * freq_hz * t) + 0.22 * math.sin(
-            2 * math.pi * (freq_hz * 2.5) * t
+        tone = 0.78 * math.sin(2 * math.pi * freq_hz * seconds) + 0.22 * math.sin(
+            2 * math.pi * (freq_hz * 2.5) * seconds
         )
-        sample = max(-1.0, min(1.0, volume * env * wave_val))
+        sample = max(-1.0, min(1.0, volume * envelope * tone))
         frames.extend(struct.pack("<h", int(sample * 32767)))
 
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as wav_file:
+    audio_file = io.BytesIO()
+    with wave.open(audio_file, "wb") as wav_file:
         wav_file.setnchannels(1)
         wav_file.setsampwidth(2)
         wav_file.setframerate(sample_rate)
         wav_file.writeframes(frames)
-    return buf.getvalue()
+    audio_file.seek(0)
+    return audio_file
 
 
 class CountdownBeeper:
-    """Plays a single 24-style beep per whole countdown second from memory."""
+    # Build the sound once and let the mixer play it in the background.
 
-    def __init__(self, volume=0.65):
-        self.volume = volume
+    def __init__(self):
         self._sound = None
+        self._owned_mixer = None
         self._last_second = None
-        self._ready = False
-
-        if pygame is None:
-            return
-
         try:
-            if not pygame.mixer.get_init():
-                pygame.mixer.init(frequency=44100, size=-16, channels=1, buffer=512)
-            wav_bytes = _build_24_beep_wav_bytes()
-            self._sound = pygame.mixer.Sound(buffer=wav_bytes)
-            self._sound.set_volume(self.volume)
-            self._ready = True
-        except Exception:
-            self._ready = False
+            import pygame.mixer as mixer
+            if not mixer.get_init():
+                mixer.init(frequency=44100, size=-16, channels=1, buffer=512)
+                self._owned_mixer = mixer
+            with _build_beep_wav() as tone:
+                self._sound = mixer.Sound(file=tone)
+            self._sound.set_volume(0.65)
+        except (ImportError, OSError, RuntimeError) as error:
+            self._disable_audio(error)
 
-    def reset(self):
-        self._last_second = None
-
-    def update(self, remaining_seconds, active_and_running):
-        if not self._ready or not active_and_running or remaining_seconds <= 0:
+    def update(self, remaining, playing):
+        if self._sound is None:
             return
-
-        whole_second = int(remaining_seconds)
-        if whole_second != self._last_second:
-            self._last_second = whole_second
+        # The GUI and the Pi display round up, even when the maze clock slows.
+        second = ceil(remaining) if playing and remaining > 0 else None
+        if second == self._last_second:
+            return
+        self._last_second = second
+        try:
             self._sound.stop()
-            self._sound.play()
+            if second is not None:
+                self._sound.play()
+        except (OSError, RuntimeError) as error:
+            self._disable_audio(error)
+
+    def _disable_audio(self, error):
+        self.close()
+        print("Countdown sound unavailable. Continuing silently ({}).".format(error),
+              file=sys.stderr)
 
     def close(self):
-        self._last_second = None
         if self._sound is not None:
             try:
                 self._sound.stop()
-            except Exception:
+            except (OSError, RuntimeError):
                 pass
             self._sound = None
-        self._ready = False
-
-
+        # Another program in the same Python session may already own the mixer.
+        if self._owned_mixer is not None:
+            try:
+                self._owned_mixer.quit()
+            except (OSError, RuntimeError):
+                pass
+            self._owned_mixer = None
 
 
 # ===== Original module: main.py =====
 # Course: CSC 102 — Defuse the Bomb (Party Game Edition) — Group 3
 # Team: Max Daniell, Hayden, Josephine Burch, Sean Gilbert
 # Integration: Sean Gilbert
-# Date last modified: 08-DEC-2026
+# Date last modified: 10-DEC-2026
 # Description: Starts Pi play with built-in mapping, or optional desktop simulation.
 # References: Dr. Jean Gourd — hardware setup; course Tk main guards.
 
@@ -2620,6 +2620,7 @@ def main(argv=None):
     device = None
     root = None
     runtime = None
+    window = None
     try:
         device = DesktopDevice() if args.desktop else PiDevice(PI_CONFIG)
         runtime = GameRuntime(mode="desktop" if args.desktop else "pi",
@@ -2627,7 +2628,7 @@ def main(argv=None):
         # Importing modules never initializes a display or opens GPIO.
         import tkinter as tk
         root = tk.Tk()
-        GameWindow(root, runtime, device, clock=monotonic)
+        window = GameWindow(root, runtime, device, clock=monotonic)
         root.mainloop()
         return 0
     except Exception as error:
@@ -2635,6 +2636,8 @@ def main(argv=None):
             type(error).__name__), file=sys.stderr)
         return 1
     finally:
+        if window is not None and window.beeper is not None:
+            window.beeper.close()
         if runtime is not None:
             runtime.close()
         if device is not None:
@@ -2647,13 +2650,8 @@ def main(argv=None):
                 root.destroy()
             except Exception:
                 pass
-        if pygame is not None:
-            try:
-                if pygame.mixer.get_init():
-                    pygame.mixer.quit()
-            except Exception:
-                pass
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
