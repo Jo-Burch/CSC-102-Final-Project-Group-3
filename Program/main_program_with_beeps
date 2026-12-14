@@ -586,7 +586,7 @@ def make_test_puzzles():
 class MazePuzzle:
     # Keep one maze position and check the destination before moving.
 
-    WIDTH = HEIGHT = 21
+    WIDTH = HEIGHT = 15
     WALL, OPEN = 1, 0
 
     def __init__(self, rng=None):
